@@ -19,13 +19,13 @@ NEXT_PUBLIC_SUPABASE_URL=https://efjwkrrbrhwdqpsionzs.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-publishable-key
 ```
 
-The publishable key is in the Supabase dashboard for project `efjwkrrbrhwdqpsionzs` (Settings → API). It is safe to ship in the browser. Row security limits every row to the signed-in user. Do not put the service role key or the database password in the app.
+The publishable key is in the Supabase dashboard for project `efjwkrrbrhwdqpsionzs` (Settings → API). It is safe to ship in the browser. Row security limits every anon request to the one existing owner. Do not put the service role key or the database password in the app.
 
 ```bash
 npm run dev
 ```
 
-Open http://127.0.0.1:3847 . Create an account with your email and a password of at least 8 characters, then sign in with the same account on your Mac.
+Open http://127.0.0.1:3847 . The log opens immediately. There is no account screen. Phone and Mac share the one existing log.
 
 ```bash
 npm test
@@ -39,7 +39,7 @@ The app is a standalone web app (manifest, icons, Apple web-app title `Beat Last
 2. In Vercel, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then deploy.
 3. On the iPhone, open that URL in Safari.
 4. Share → Add to Home Screen.
-5. Open Beat Last from the icon and sign in there. The home-screen app keeps its own login.
+5. Open Beat Last from the icon. It uses the same log as the Mac.
 
 ## What you can log
 
@@ -77,4 +77,6 @@ CSV import is under More. Quick Export or a food log both work. Food-log rows ar
 
 ## Database
 
-Project `efjwkrrbrhwdqpsionzs` in the Lifty organization (`wbzprlqwgbxnvdllpmgv`), region `us-west-2`. Tables: `profiles`, `days`, `habits`, `habit_logs`, `lift_sessions`, `lift_exercises`, `lift_sets`, `cardio_sessions`. Photos are in the private `progress-photos` bucket. Row security is on. A new account gets a profile and a Water habit from a trigger.
+Project `efjwkrrbrhwdqpsionzs`, region `us-west-2`. Tables: `profiles`, `days`, `habits`, `habit_logs`, `lift_sessions`, `lift_exercises`, `lift_sets`, `cardio_sessions`. Photos are in the private `progress-photos` bucket. Row security is on. The app reads and writes the one existing owner and does not sign in.
+
+The browser only has the anon key, so those reads and writes stay blocked until `supabase/anon-owner.sql` is run once in the Supabase SQL editor. That script adds anon policies for that owner only. It does not run from the app, and it does not create a database.
