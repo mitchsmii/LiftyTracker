@@ -382,7 +382,6 @@ export function MoreScreen() {
         <Button type="button" variant={profile.theme === "light" ? "default" : "outline"} className="h-12" onClick={() => void log.saveProfile({ theme: "light" })}>Light</Button>
       </div>
       {message ? <p className="text-sm">{message}</p> : null}
-      <Button type="button" variant="ghost" className="h-12" onClick={() => void log.signOut()}>Sign out</Button>
     </div>
   );
 }

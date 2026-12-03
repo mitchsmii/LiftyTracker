@@ -1,11 +1,12 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
 import { parseMacroFactorCsv } from "@/lib/csv";
 import { denverClock, denverDateISO } from "@/lib/dates";
 import { summarizeExercises, type ExerciseStats, type LiftSession } from "@/lib/lifts";
+import { OWNER_ID } from "@/lib/owner";
 import { supabase } from "@/lib/supabase";
+import { sha256Hex } from "@/lib/token";
 
 export type Profile = {
   id: string;
@@ -60,7 +61,6 @@ export type Cardio = {
 
 type LogValue = {
   ready: boolean;
-  session: Session | null;
   error: string | null;
   notice: string | null;
   clearNotice: () => void;
@@ -76,9 +76,6 @@ type LogValue = {
   photos: string[];
   photoUrl: (day: string) => string | null;
   loadPhoto: (day: string) => void;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<string>;
-  signOut: () => Promise<void>;
   saveDay: (day: string, patch: Partial<DayLog>) => Promise<void>;
   setHabitValue: (day: string, habitId: string, value: number) => Promise<void>;
   saveHabit: (habit: Partial<Habit> & { id?: string; name: string; kind: Habit["kind"] }) => Promise<void>;
@@ -115,7 +112,6 @@ async function message(error: { message: string } | null, fallback: string) {
 
 export function LogProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [session, setSession] = useState<Session | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [today, setToday] = useState("");
@@ -141,7 +137,11 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
       supabase.from("cardio_sessions").select("*").eq("user_id", userId).order("day", { ascending: false }).limit(200),
       supabase.storage.from("progress-photos").list(userId, { limit: 400, sortBy: { column: "name", order: "desc" } }),
     ]);
-    if (profileRes.error) throw new Error(profileRes.error.message);
+    if (profileRes.error) {
+      const missing = profileRes.error.code === "PGRST116";
+      throw new Error(missing ? "Couldn't open the log." : profileRes.error.message);
+    }
+    setError(null);
     setProfile(profileRes.data as Profile);
     setDays((dayRes.data ?? []).map((row) => ({
       day: String(row.day),
@@ -207,44 +207,32 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session);
-      if (data.session) {
-        load(data.session.user.id).catch((reason: unknown) => {
-          setError(reason instanceof Error ? reason.message : "Couldn't open the log.");
-        }).finally(() => setReady(true));
-      } else setReady(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next);
-      if (next) void load(next.user.id).catch(() => {});
-      else {
-        setProfile(null);
-        setDays([]);
-        setSessions([]);
-      }
-    });
+    const handle = window.setTimeout(() => {
+      void load(OWNER_ID).catch((reason: unknown) => {
+        if (!active) return;
+        setError(reason instanceof Error ? reason.message : "Couldn't open the log.");
+      }).finally(() => {
+        if (active) setReady(true);
+      });
+    }, 0);
     return () => {
       active = false;
-      sub.subscription.unsubscribe();
+      window.clearTimeout(handle);
     };
   }, [load]);
 
   useEffect(() => {
-    if (!session) return;
-    const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load(session.user.id).catch(() => {});
-    }, 45000);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load(session.user.id).catch(() => {});
+    if (!ready) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load(OWNER_ID).catch(() => {});
     };
-    document.addEventListener("visibilitychange", onVisible);
+    const id = window.setInterval(refresh, 45000);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearInterval(id);
-      document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [load, session]);
+  }, [load, ready]);
 
   useEffect(() => {
     if (!profile) return;
@@ -252,7 +240,7 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("beat-last-theme", profile.theme);
   }, [profile]);
 
-  const userId = session?.user.id;
+  const userId = OWNER_ID;
 
   const ensurePhoto = useCallback(async (day: string) => {
     if (!userId || photoUrls[day]) return;
@@ -263,7 +251,6 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<LogValue>(() => ({
     ready,
-    session,
     error,
     notice,
     clearNotice: () => setNotice(null),
@@ -279,19 +266,6 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
     photos,
     photoUrl: (day) => photoUrls[day] ?? null,
     loadPhoto: (day) => { void ensurePhoto(day); },
-    signIn: async (email, password) => {
-      const { error: signError } = await supabase.auth.signInWithPassword({ email, password });
-      await message(signError, "Couldn't sign in.");
-    },
-    signUp: async (email, password) => {
-      const { data, error: signError } = await supabase.auth.signUp({ email, password });
-      await message(signError, "Couldn't create the account.");
-      if (data.session) return "Account ready.";
-      return "Check your email to confirm the account, then sign in on this phone and on your Mac.";
-    },
-    signOut: async () => {
-      await supabase.auth.signOut();
-    },
     saveDay: async (day, patch) => {
       if (!userId) return;
       const { error: saveError } = await supabase.from("days").upsert({ user_id: userId, day, ...patch, updated_at: new Date().toISOString() }, { onConflict: "user_id,day" });
@@ -445,12 +419,17 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
     },
     rotateToken: async () => {
       const token = `bl_${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().replace(/-/g, "")}`;
-      const { error: rpcError } = await supabase.rpc("set_api_token", { p_token: token });
-      await message(rpcError, "Couldn't create the token.");
-      if (userId) await load(userId);
+      const { data, error: saveError } = await supabase
+        .from("profiles")
+        .update({ api_token_hash: await sha256Hex(token) })
+        .eq("id", OWNER_ID)
+        .select("id");
+      await message(saveError, "Couldn't create the token.");
+      if (!data?.length) throw new Error("Couldn't create the token.");
+      await load(OWNER_ID);
       return token;
     },
-  }), [cardio, clock, days, ensurePhoto, error, habitValues, habits, load, notice, photoUrls, photos, profile, ready, session, sessions, today, userId]);
+  }), [cardio, clock, days, ensurePhoto, error, habitValues, habits, load, notice, photoUrls, photos, profile, ready, sessions, today, userId]);
 
   return <LogContext.Provider value={value}>{children}</LogContext.Provider>;
 }
