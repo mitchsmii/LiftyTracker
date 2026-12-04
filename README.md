@@ -1,6 +1,6 @@
 # Beat Last
 
-A phone-first log for one person: lifts compared with the last session, calorie and protein targets, bodyweight, a daily progress photo, scripture study, and morning and evening prayer. The iPhone and the Mac share one Supabase log.
+A phone-first log for one person: lifts compared with the last session, bodyweight, a daily progress photo, scripture study, and morning and evening prayer. Food stays in MacroFactor, outside this app. The iPhone and the Mac share one Supabase log.
 
 This app is a separate unpublished draft. The Origin repo `mitch-smith/beat-last` is the older browser-only version and was not changed. When you want a single published repo, copy this draft onto a new branch of that repo. Do not delete the old repo until you have exported its browser backup, if you still have one.
 
@@ -44,36 +44,11 @@ The app is a standalone web app (manifest, icons, Apple web-app title `Beat Last
 ## What you can log
 
 - **Lifts.** A session is exercises and sets of weight × reps. Each exercise shows the last session’s best set (heaviest weight, then most reps). A set can be marked Beat last, Weight PR, or estimated 1RM PR (Epley: weight × (1 + reps / 30)).
-- **Food.** Calories and protein against 3,400 kcal and 152 g. You can type the numbers, import a MacroFactor CSV, or POST them from a Shortcut.
 - **Bodyweight.** One number per day, in pounds, plus a start weight and a goal weight.
 - **Photo.** One progress photo per day, with a swipe timeline and a side-by-side compare.
 - **Scripture, morning prayer, evening prayer.** Scripture has an optional note and is not a page count.
 - **Habits.** Water starts as a counter (goal 128 oz). You can rename, delete, or add habits.
 - **Cardio.** Type and minutes.
-
-## MacroFactor
-
-MacroFactor has no public API. The Shortcuts action **Macros Remaining** reads today’s consumed totals. `energy` is kcal. Protein, carbs, and fat are grams. That payload does not include scale weight. **Log by JSON** writes food into MacroFactor and does not read totals.
-
-The Shortcut calls Supabase directly, so it does not need this Next.js server:
-
-`POST https://efjwkrrbrhwdqpsionzs.supabase.co/rest/v1/rpc/post_nutrition`
-
-Headers:
-
-- `apikey`: the publishable key
-- `Authorization`: `Bearer` plus the same publishable key
-- `Content-Type`: `application/json`
-
-Body:
-
-```json
-{"p_token":"YOUR_TOKEN","p_calories":2480,"p_protein":140,"p_carbs":260,"p_fat":72}
-```
-
-Create the token in More. It is shown once. Omit `p_date` to file the numbers on Denver’s current day. A weight-only body is `{"p_token":"YOUR_TOKEN","p_weight":184.6}`. Add `"p_weight_unit":"kg"` when the number is kilograms.
-
-CSV import is under More. Quick Export or a food log both work. Food-log rows are summed per day. A `Weight (kg)` column is converted to pounds.
 
 ## Database
 

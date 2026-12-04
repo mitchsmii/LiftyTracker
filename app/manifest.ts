@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Beat Last",
     short_name: "Beat Last",
-    description: "Lifts, food, weight, photos, scripture, and prayer.",
+    description: "Lifts, weight, photos, scripture, and prayer.",
     start_url: "/",
     display: "standalone",
     background_color: "#141610",
