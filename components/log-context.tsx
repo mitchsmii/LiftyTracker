@@ -1,19 +1,13 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { parseMacroFactorCsv } from "@/lib/csv";
 import { denverClock, denverDateISO } from "@/lib/dates";
 import { summarizeExercises, type ExerciseStats, type LiftSession } from "@/lib/lifts";
 import { OWNER_ID } from "@/lib/owner";
 import { supabase } from "@/lib/supabase";
-import { sha256Hex } from "@/lib/token";
 
 export type Profile = {
   id: string;
-  calorie_target: number;
-  protein_target: number;
-  carb_target: number | null;
-  fat_target: number | null;
   start_weight: number;
   goal_weight: number;
   weight_unit: "lb" | "kg";
@@ -22,7 +16,6 @@ export type Profile = {
   label_scripture: string;
   label_morning: string;
   label_evening: string;
-  api_token_hash: string | null;
 };
 
 export type DayLog = {
@@ -32,12 +25,7 @@ export type DayLog = {
   morning_prayer: boolean;
   evening_prayer: boolean;
   note: string;
-  calories: number | null;
-  protein: number | null;
-  carbs: number | null;
-  fat: number | null;
   bodyweight_lb: number | null;
-  nutrition_source: string | null;
 };
 
 export type Habit = {
@@ -87,8 +75,6 @@ type LogValue = {
   deleteCardio: (id: string) => Promise<void>;
   uploadPhoto: (day: string, file: File) => Promise<void>;
   deletePhoto: (day: string) => Promise<void>;
-  importCsv: (file: File) => Promise<{ days: number; skipped: number }>;
-  rotateToken: () => Promise<string>;
 };
 
 const LogContext = createContext<LogValue | null>(null);
@@ -127,8 +113,8 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
 
   const load = useCallback(async (userId: string) => {
     const [profileRes, dayRes, habitRes, logRes, sessionRes, exerciseRes, setRes, cardioRes, photoRes] = await Promise.all([
-      supabase.from("profiles").select("*").eq("id", userId).single(),
-      supabase.from("days").select("*").eq("user_id", userId).order("day", { ascending: false }).limit(800),
+      supabase.from("profiles").select("id,start_weight,goal_weight,weight_unit,theme,label_photo,label_scripture,label_morning,label_evening").eq("id", userId).single(),
+      supabase.from("days").select("day,scripture,scripture_note,morning_prayer,evening_prayer,note,bodyweight_lb").eq("user_id", userId).order("day", { ascending: false }).limit(800),
       supabase.from("habits").select("*").eq("user_id", userId).order("position"),
       supabase.from("habit_logs").select("day,habit_id,value").eq("user_id", userId),
       supabase.from("lift_sessions").select("*").eq("user_id", userId).order("day", { ascending: false }).limit(200),
@@ -150,12 +136,7 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
       morning_prayer: row.morning_prayer === true,
       evening_prayer: row.evening_prayer === true,
       note: String(row.note ?? ""),
-      calories: num(row.calories),
-      protein: num(row.protein),
-      carbs: num(row.carbs),
-      fat: num(row.fat),
       bodyweight_lb: num(row.bodyweight_lb),
-      nutrition_source: row.nutrition_source ? String(row.nutrition_source) : null,
     })));
     setHabits((habitRes.data ?? []).map((row) => ({
       id: String(row.id),
@@ -392,42 +373,6 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
         delete next[day];
         return next;
       });
-    },
-    importCsv: async (file) => {
-      if (!userId || !profile) return { days: 0, skipped: 0 };
-      const parsed = parseMacroFactorCsv(await file.text(), profile.weight_unit);
-      const existing = new Map(days.map((day) => [day.day, day]));
-      const rows = parsed.days.map((day) => {
-        const prior = existing.get(day.date);
-        return {
-          user_id: userId,
-          day: day.date,
-          calories: day.calories ?? prior?.calories ?? null,
-          protein: day.protein ?? prior?.protein ?? null,
-          carbs: day.carbs ?? prior?.carbs ?? null,
-          fat: day.fat ?? prior?.fat ?? null,
-          bodyweight_lb: day.bodyweightLb ?? prior?.bodyweight_lb ?? null,
-          nutrition_source: "csv",
-        };
-      });
-      if (rows.length) {
-        const { error: saveError } = await supabase.from("days").upsert(rows, { onConflict: "user_id,day" });
-        await message(saveError, "Couldn't import the CSV.");
-      }
-      await load(userId);
-      return { days: rows.length, skipped: parsed.skipped };
-    },
-    rotateToken: async () => {
-      const token = `bl_${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().replace(/-/g, "")}`;
-      const { data, error: saveError } = await supabase
-        .from("profiles")
-        .update({ api_token_hash: await sha256Hex(token) })
-        .eq("id", OWNER_ID)
-        .select("id");
-      await message(saveError, "Couldn't create the token.");
-      if (!data?.length) throw new Error("Couldn't create the token.");
-      await load(OWNER_ID);
-      return token;
     },
   }), [cardio, clock, days, ensurePhoto, error, habitValues, habits, load, notice, photoUrls, photos, profile, ready, sessions, today, userId]);
 

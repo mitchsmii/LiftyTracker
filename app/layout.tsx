@@ -10,7 +10,7 @@ const themeScript = `try{var t=localStorage.getItem("beat-last-theme");if(t==="l
 
 export const metadata: Metadata = {
   title: "Beat Last",
-  description: "Lifts, food, bodyweight, a daily photo, scripture, and prayer.",
+  description: "Lifts, bodyweight, a daily photo, scripture, and prayer.",
   applicationName: "Beat Last",
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Beat Last" },

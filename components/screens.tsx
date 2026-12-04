@@ -17,12 +17,7 @@ function emptyDay(day: string): DayLog {
     morning_prayer: false,
     evening_prayer: false,
     note: "",
-    calories: null,
-    protein: null,
-    carbs: null,
-    fat: null,
     bodyweight_lb: null,
-    nutrition_source: null,
   };
 }
 
@@ -73,17 +68,6 @@ export function TodayScreen({ onLifts, onPhotos }: { onLifts: () => void; onPhot
       </section>
 
       <section className="rounded-3xl bg-card p-4 ring-1 ring-foreground/10">
-        <h2 className="font-serif text-2xl">Food</h2>
-        <Meter label="Calories" value={day.calories} target={log.profile?.calorie_target ?? 3400} unit="kcal" onCommit={(calories) => patch({ calories })} />
-        <Meter label="Protein" value={day.protein} target={log.profile?.protein_target ?? 152} unit="g" onCommit={(protein) => patch({ protein })} />
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <Mini label="Carbs" value={day.carbs} onCommit={(carbs) => patch({ carbs })} />
-          <Mini label="Fat" value={day.fat} onCommit={(fat) => patch({ fat })} />
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">{day.nutrition_source === "shortcut" ? "From the Shortcut" : day.nutrition_source === "csv" ? "From CSV" : "Type today's totals, or send them from MacroFactor."}</p>
-      </section>
-
-      <section className="rounded-3xl bg-card p-4 ring-1 ring-foreground/10">
         <h2 className="font-serif text-2xl">Bodyweight</h2>
         <Input className="mt-2 h-12" inputMode="decimal" aria-label="Bodyweight pounds" defaultValue={day.bodyweight_lb ?? ""} key={`${dayKey}-${day.bodyweight_lb ?? "x"}`} onBlur={(event) => {
           const text = event.target.value.trim();
@@ -124,33 +108,6 @@ export function TodayScreen({ onLifts, onPhotos }: { onLifts: () => void; onPhot
         if (event.target.value !== day.note) void patch({ note: event.target.value });
       }} />
     </div>
-  );
-}
-
-function Meter({ label, value, target, unit, onCommit }: { label: string; value: number | null; target: number; unit: string; onCommit: (value: number | null) => void }) {
-  const pct = value == null || target <= 0 ? 0 : Math.min(100, (value / target) * 100);
-  return (
-    <label className="mt-3 block">
-      <span className="flex items-baseline justify-between text-sm">
-        <span>{label}</span>
-        <span className="text-muted-foreground">/ {target} {unit}</span>
-      </span>
-      <Input className="mt-1 h-12" inputMode="decimal" defaultValue={value ?? ""} key={`${label}-${value ?? "empty"}`} onBlur={(event) => {
-        const text = event.target.value.trim();
-        const next = text === "" ? null : Number(text);
-        if (next !== value) onCommit(next);
-      }} />
-      <Progress value={pct} className="mt-2 [&_[data-slot=progress-track]]:h-2.5" aria-label={label} />
-    </label>
-  );
-}
-
-function Mini({ label, value, onCommit }: { label: string; value: number | null; onCommit: (value: number | null) => void }) {
-  return (
-    <label className="text-sm">
-      {label}
-      <Input className="mt-1 h-12" inputMode="decimal" defaultValue={value ?? ""} onBlur={(event) => onCommit(event.target.value.trim() === "" ? null : Number(event.target.value))} />
-    </label>
   );
 }
 
@@ -331,40 +288,14 @@ function PhotoFrame({ day, src, tall, onOpen }: { day: string; src: string | nul
 export function MoreScreen() {
   const log = useLog();
   const profile = log.profile;
-  const [token, setToken] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
   if (!profile) return null;
   return (
     <div className="flex flex-col gap-6">
       <h1 className="font-serif text-5xl">More</h1>
       <section className="flex flex-col gap-2">
         <h2 className="font-serif text-2xl">Targets</h2>
-        <label className="text-sm">Calories<Input className="h-12" defaultValue={profile.calorie_target} inputMode="numeric" onBlur={(event) => void log.saveProfile({ calorie_target: Number(event.target.value) || 3400 })} /></label>
-        <label className="text-sm">Protein (g)<Input className="h-12" defaultValue={profile.protein_target} inputMode="numeric" onBlur={(event) => void log.saveProfile({ protein_target: Number(event.target.value) || 152 })} /></label>
         <label className="text-sm">Start weight<Input className="h-12" defaultValue={profile.start_weight} inputMode="decimal" onBlur={(event) => void log.saveProfile({ start_weight: Number(event.target.value) })} /></label>
         <label className="text-sm">Goal weight<Input className="h-12" defaultValue={profile.goal_weight} inputMode="decimal" onBlur={(event) => void log.saveProfile({ goal_weight: Number(event.target.value) })} /></label>
-      </section>
-      <section className="flex flex-col gap-2 text-sm leading-relaxed">
-        <h2 className="font-serif text-2xl">MacroFactor</h2>
-        <p>MacroFactor has no public API. The Shortcuts action <strong>Macros Remaining</strong> reads the day totals: <code>consumed.energy</code> is kcal, and protein, carbs, and fat are grams. Weight is not included. Log by JSON writes food into MacroFactor; it does not read totals.</p>
-        <ol className="list-decimal space-y-1 pl-5">
-          <li>Create a token below.</li>
-          <li>Shortcuts → MacroFactor → Macros Remaining.</li>
-          <li>Get Contents of URL, POST <span className="break-all">{origin ? "the Supabase RPC below" : ""}</span></li>
-          <li>Header <code>apikey</code> is the publishable key. Header <code>Authorization</code> is <code>Bearer</code> plus that same key. Body JSON uses the token and the dictionary fields.</li>
-        </ol>
-        <p className="break-all text-xs">POST {process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/post_nutrition</p>
-        <p>Body example: {`{"p_token":"YOUR_TOKEN","p_calories":2480,"p_protein":140,"p_carbs":260,"p_fat":72}`}. A weight-only call is {`{"p_token":"YOUR_TOKEN","p_weight":184.6}`}. Leave the date off to use the Denver calendar day.</p>
-        <Button type="button" className="h-12" onClick={() => void log.rotateToken().then(setToken).catch((reason: unknown) => setMessage(reason instanceof Error ? reason.message : "Token failed."))}>{profile.api_token_hash ? "Replace Shortcut token" : "Create Shortcut token"}</Button>
-        {token ? <Input readOnly className="h-12" value={token} onFocus={(event) => event.target.select()} /> : null}
-        <label className="text-sm">Import CSV<Input className="h-12" type="file" accept=".csv,text/csv" onChange={async (event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (!file) return;
-          try { const result = await log.importCsv(file); setMessage(`Updated ${result.days} days. Skipped ${result.skipped}.`); }
-          catch (reason) { setMessage(reason instanceof Error ? reason.message : "Import failed."); }
-        }} /></label>
       </section>
       <section>
         <h2 className="font-serif text-2xl">Habits</h2>
@@ -381,7 +312,6 @@ export function MoreScreen() {
         <Button type="button" variant={profile.theme === "dark" ? "default" : "outline"} className="h-12" onClick={() => void log.saveProfile({ theme: "dark" })}>Dark</Button>
         <Button type="button" variant={profile.theme === "light" ? "default" : "outline"} className="h-12" onClick={() => void log.saveProfile({ theme: "light" })}>Light</Button>
       </div>
-      {message ? <p className="text-sm">{message}</p> : null}
     </div>
   );
 }
