@@ -43,7 +43,7 @@ The app is a standalone web app (manifest, icons, Apple web-app title `Beat Last
 
 ## What you can log
 
-- **Lifts.** A session is exercises and sets of weight × reps. Each exercise shows the last session’s best set (heaviest weight, then most reps). A set can be marked Beat last, Weight PR, or estimated 1RM PR (Epley: weight × (1 + reps / 30)).
+- **Lifts.** Monday through Saturday each have a ready-to-start workout (Push A/B, Pull A/B, Legs A/B) with the target sets and rep range on every exercise. A workout can still add, rename, or drop lifts. Where the plan lists two options, one tap switches to the other and each name keeps its own history. Each lift shows last time’s sets and top set beside today’s inputs. A set is marked when it beats that set, beats the last top set, or sets a weight or estimated 1RM PR (Epley: weight × (1 + reps / 30)). Double progression says to add weight only after every planned set hits the top of the rep range. Progress shows the trend, records, and each session.
 - **Bodyweight.** One number per day, in pounds, plus a start weight and a goal weight.
 - **Photo.** One progress photo per day, with a swipe timeline and a side-by-side compare.
 - **Scripture, morning prayer, evening prayer.** Scripture has an optional note and is not a page count.
@@ -55,3 +55,5 @@ The app is a standalone web app (manifest, icons, Apple web-app title `Beat Last
 Project `efjwkrrbrhwdqpsionzs`, region `us-west-2`. Tables: `profiles`, `days`, `habits`, `habit_logs`, `lift_sessions`, `lift_exercises`, `lift_sets`, `cardio_sessions`. Photos are in the private `progress-photos` bucket. Row security is on. The app reads and writes the one existing owner and does not sign in.
 
 The browser only has the anon key, so those reads and writes stay blocked until `supabase/anon-owner.sql` is run once in the Supabase SQL editor. That script adds anon policies for that owner only. It does not run from the app, and it does not create a database.
+
+Workout names and rep targets need `supabase/lift-tracking.sql` as well. It adds `title` and `template_key` on `lift_sessions`, and `rep_min`, `rep_max`, and `target_sets` on `lift_exercises`. It is safe to run more than once. Run it before using the new logger if those columns are not already there.

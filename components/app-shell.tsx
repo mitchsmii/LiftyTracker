@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { LiftsScreen, type LiftLaunch } from "./lift-tracker";
 import { LogProvider, useLog } from "./log-context";
-import { LiftsScreen, MoreScreen, PhotosScreen, TodayScreen } from "./screens";
+import { MoreScreen, PhotosScreen, TodayScreen } from "./screens";
 
 type Tab = "today" | "lifts" | "photos" | "more";
 
@@ -17,6 +18,24 @@ export function AppShell() {
 function Shell() {
   const log = useLog();
   const [tab, setTab] = useState<Tab>("today");
+  const [launch, setLaunch] = useState<LiftLaunch | null>(null);
+  const launchSeq = useRef(0);
+  function queueLaunch(next: LiftLaunch) {
+    setLaunch(next);
+    setTab("lifts");
+  }
+  function startTemplate(templateKey: string, day: string) {
+    launchSeq.current += 1;
+    queueLaunch({ id: launchSeq.current, kind: "template", templateKey, day });
+  }
+  function startAdHoc(day: string) {
+    launchSeq.current += 1;
+    queueLaunch({ id: launchSeq.current, kind: "adhoc", day });
+  }
+  function editSession(sessionId: string) {
+    launchSeq.current += 1;
+    queueLaunch({ id: launchSeq.current, kind: "edit", sessionId });
+  }
   if (!log.ready) {
     return <main className="mx-auto flex min-h-dvh max-w-md items-end px-5 pb-16"><h1 className="font-serif text-5xl">Opening your log…</h1></main>;
   }
@@ -32,8 +51,18 @@ function Shell() {
     <div className="min-h-dvh bg-background">
       <div className="mx-auto flex min-h-dvh max-w-md flex-col">
         <main className="flex-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
-          {tab === "today" ? <TodayScreen onLifts={() => setTab("lifts")} onPhotos={() => setTab("photos")} /> : null}
-          {tab === "lifts" ? <LiftsScreen /> : null}
+          {tab === "today" ? (
+            <TodayScreen
+              onPhotos={() => setTab("photos")}
+              onOpenLifts={() => setTab("lifts")}
+              onStartTemplate={startTemplate}
+              onStartAdHoc={startAdHoc}
+              onEditSession={editSession}
+            />
+          ) : null}
+          <div hidden={tab !== "lifts"}>
+            <LiftsScreen launch={launch} />
+          </div>
           {tab === "photos" ? <PhotosScreen onOpenDay={() => setTab("today")} /> : null}
           {tab === "more" ? <MoreScreen /> : null}
         </main>
