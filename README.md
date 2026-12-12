@@ -43,7 +43,7 @@ The app is a standalone web app (manifest, icons, Apple web-app title `Beat Last
 
 ## What you can log
 
-- **Lifts.** Monday through Saturday each have a ready-to-start workout (Push A/B, Pull A/B, Legs A/B) with the target sets and rep range on every exercise. A workout can still add, rename, or drop lifts. Where the plan lists two options, one tap switches to the other and each name keeps its own history. Each lift shows last time’s sets and top set beside today’s inputs. A set is marked when it beats that set, beats the last top set, or sets a weight or estimated 1RM PR (Epley: weight × (1 + reps / 30)). Double progression says to add weight only after every planned set hits the top of the rep range. Progress shows the trend, records, and each session.
+- **Lifts.** Monday through Saturday each have one ready-to-start workout (Push A/B, Pull A/B, Legs A/B). Every exercise is a single movement for 3 sets, with its rep range. Sunday is rest. A workout can still add, rename, or drop lifts, and add or remove a set. Each lift shows last time beside today’s weight and reps. A set is marked when it beats that set, beats the last top set, or sets a weight or estimated 1RM PR (Epley: weight × (1 + reps / 30)). Double progression says to add weight only after every planned set hits the top of the rep range. Progress shows the trend, records, and each session.
 - **Bodyweight.** One number per day, in pounds, plus a start weight and a goal weight.
 - **Photo.** One progress photo per day, with a swipe timeline and a side-by-side compare.
 - **Scripture, morning prayer, evening prayer.** Scripture has an optional note and is not a page count.

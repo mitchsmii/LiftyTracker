@@ -23,7 +23,7 @@ import {
   type LiftSession,
   type WorkingBadge,
 } from "@/lib/lifts";
-import { alternateName, loadIncrement, templateByKey, templateExerciseNames } from "@/lib/templates";
+import { DEFAULT_SETS, loadIncrement, templateByKey, templateExerciseNames } from "@/lib/templates";
 import { useLog } from "./log-context";
 
 type DraftSet = { weight: string; reps: string };
@@ -71,7 +71,7 @@ function toDraft(session: LiftSession, history: ExerciseStats[]): Draft {
       };
     });
   if (exercises.length === 0) {
-    exercises.push({ name: "", repMin: null, repMax: null, targetSets: 1, sets: [{ weight: "", reps: "" }] });
+    exercises.push(blankExercise());
   }
   return {
     id: session.id,
@@ -124,16 +124,26 @@ function sessionFromDraft(draft: Draft): { ok: true; session: LiftSession } | { 
   };
 }
 
-function bumpWeight(value: string, delta: number): string {
-  const current = value.trim() === "" ? 0 : Number(value);
-  const base = Number.isFinite(current) ? current : 0;
-  return formatLoad(Math.max(0, Math.round((base + delta) * 10) / 10));
+function blankExercise(): DraftExercise {
+  return { name: "", repMin: null, repMax: null, targetSets: DEFAULT_SETS, sets: emptySets(DEFAULT_SETS) };
 }
 
-function bumpReps(value: string, delta: number): string {
-  const current = value.trim() === "" ? 0 : Number(value);
-  const base = Number.isFinite(current) ? current : 0;
-  return String(Math.max(0, Math.round(base + delta)));
+function emptySets(count: number, weight = ""): DraftSet[] {
+  return Array.from({ length: count }, () => ({ weight, reps: "" }));
+}
+
+function withLastWeights(exercise: DraftExercise, name: string, history: ExerciseStats[]): DraftExercise {
+  const next = { ...exercise, name };
+  if (exercise.sets.some((set) => set.reps.trim() !== "")) return next;
+  const lastSets = history.find((item) => item.key === normalizeExerciseName(name))?.last?.sets ?? [];
+  if (lastSets.length === 0) return next;
+  return {
+    ...next,
+    sets: exercise.sets.map((set, index) => {
+      const prior = lastSets[index] ?? lastSets[lastSets.length - 1];
+      return { weight: prior ? formatLoad(prior.weight) : set.weight, reps: "" };
+    }),
+  };
 }
 
 function selectOnFocus(event: FocusEvent<HTMLInputElement>) {
@@ -219,7 +229,6 @@ export function WorkoutEditor({ session, onClose }: { session: LiftSession; onCl
         const last = stats?.last;
         const estimated = last ? bestE1rmSet(last.sets) : null;
         const increment = loadIncrement(draft.templateKey, exercise.name);
-        const alternate = alternateName(draft.templateKey, exercise.name);
         const slots = exercise.sets.map((set) => ({
           weight: set.weight.trim() === "" ? (set.reps.trim() === "" ? null : 0) : Number(set.weight),
           reps: set.reps.trim() === "" ? null : Number(set.reps),
@@ -228,38 +237,26 @@ export function WorkoutEditor({ session, onClose }: { session: LiftSession; onCl
         const recordIsHigher = Boolean(stats && last && (stats.topWeight > last.best.weight || (stats.topWeight === last.best.weight && stats.topWeightReps > last.best.reps) || (estimated != null && stats.bestE1rm > estimated.e1rm + 0.05)));
         return (
           <section key={exerciseIndex} className="rounded-3xl bg-card p-3 ring-1 ring-foreground/10">
-            <div className="flex gap-2">
-              <Input
-                className="h-12"
-                aria-label="Exercise"
-                autoCapitalize="words"
-                autoComplete="off"
-                placeholder="Exercise"
-                value={exercise.name}
-                onChange={(event) => patchExercise(exerciseIndex, (current) => ({ ...current, name: event.target.value }))}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-12 shrink-0 px-3"
-                onClick={() => setDraft((current) => ({ ...current, exercises: current.exercises.filter((_, index) => index !== exerciseIndex) }))}
-              >
-                Remove
-              </Button>
-            </div>
+            <Input
+              className="h-12"
+              aria-label="Exercise"
+              autoCapitalize="words"
+              autoComplete="off"
+              placeholder="Exercise"
+              value={exercise.name}
+              onChange={(event) => {
+                const name = event.target.value;
+                patchExercise(exerciseIndex, (current) => withLastWeights(current, name, history));
+              }}
+            />
             {exercise.name.trim() === "" ? (
               <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
                 {suggestions.slice(0, 8).map((name) => (
-                  <Button key={name} type="button" variant="outline" className="h-10 shrink-0" onClick={() => patchExercise(exerciseIndex, (current) => ({ ...current, name }))}>
+                  <Button key={name} type="button" variant="outline" className="h-10 shrink-0" onClick={() => patchExercise(exerciseIndex, (current) => withLastWeights(current, name, history))}>
                     {name}
                   </Button>
                 ))}
               </div>
-            ) : null}
-            {alternate ? (
-              <Button type="button" variant="secondary" className="mt-2 h-11 w-full" onClick={() => switchLift(exerciseIndex, alternate)}>
-                Switch to {alternate}
-              </Button>
             ) : null}
 
             <div className="mt-3">
@@ -301,31 +298,33 @@ export function WorkoutEditor({ session, onClose }: { session: LiftSession; onCl
                       <span className="tabular-nums text-muted-foreground">{aligned ? `Last ${formatSet(aligned.weight, aligned.reps)}` : "No last set"}</span>
                     </div>
                     <div className="grid grid-cols-[1fr_5.5rem] gap-2">
-                      <Input className="h-14 px-2 text-center text-xl tabular-nums" inputMode="decimal" aria-label={`Set ${setIndex + 1} weight in pounds`} value={set.weight} placeholder={aligned ? formatLoad(aligned.weight) : ""} onFocus={selectOnFocus} onChange={(event) => updateSet(exerciseIndex, setIndex, { weight: event.target.value })} />
-                      <Input className="h-14 px-2 text-center text-xl tabular-nums" inputMode="numeric" aria-label={`Set ${setIndex + 1} reps`} value={set.reps} placeholder={aligned ? String(aligned.reps) : ""} onFocus={selectOnFocus} onChange={(event) => updateSet(exerciseIndex, setIndex, { reps: event.target.value })} />
+                      <Input className="h-12 px-2 text-center text-xl tabular-nums" inputMode="decimal" aria-label={`Set ${setIndex + 1} weight in pounds`} value={set.weight} placeholder={aligned ? formatLoad(aligned.weight) : ""} onFocus={selectOnFocus} onChange={(event) => updateSet(exerciseIndex, setIndex, { weight: event.target.value })} />
+                      <Input className="h-12 px-2 text-center text-xl tabular-nums" inputMode="numeric" aria-label={`Set ${setIndex + 1} reps`} value={set.reps} placeholder={aligned ? String(aligned.reps) : ""} onFocus={selectOnFocus} onChange={(event) => updateSet(exerciseIndex, setIndex, { reps: event.target.value })} />
                       <span className="text-center text-[11px] text-muted-foreground">lb</span>
                       <span className="text-center text-[11px] text-muted-foreground">reps</span>
                     </div>
-                    <div className="mt-1 grid grid-cols-4 gap-1">
-                      <Button type="button" variant="outline" className="h-11 px-0 text-xs" aria-label={`Decrease set ${setIndex + 1} weight by ${increment} pounds`} onClick={() => updateSet(exerciseIndex, setIndex, { weight: bumpWeight(set.weight, -increment) })}>−{increment}</Button>
-                      <Button type="button" variant="outline" className="h-11 px-0 text-xs" aria-label={`Increase set ${setIndex + 1} weight by ${increment} pounds`} onClick={() => updateSet(exerciseIndex, setIndex, { weight: bumpWeight(set.weight, increment) })}>+{increment}</Button>
-                      <Button type="button" variant="outline" className="h-11 px-0 text-xs" aria-label={`Decrease set ${setIndex + 1} reps`} onClick={() => updateSet(exerciseIndex, setIndex, { reps: bumpReps(set.reps, -1) })}>−1</Button>
-                      <Button type="button" variant="outline" className="h-11 px-0 text-xs" aria-label={`Increase set ${setIndex + 1} reps`} onClick={() => updateSet(exerciseIndex, setIndex, { reps: bumpReps(set.reps, 1) })}>+1</Button>
-                    </div>
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <p className={`text-xs ${highlighted ? "font-medium text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}`}>
-                        {labels.join(" · ") || (topOfRange ? "Top of range" : " ")}
+                    {labels.length > 0 || topOfRange ? (
+                      <p className={`mt-1 text-xs ${highlighted ? "font-medium text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}`}>
+                        {labels.join(" · ") || "Top of range"}
                       </p>
-                      <Button type="button" variant="ghost" className="h-9 px-2 text-xs" onClick={() => removeSet(exerciseIndex, setIndex)}>Delete</Button>
-                    </div>
+                    ) : null}
                   </div>
                 );
               })}
             </div>
 
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Button type="button" variant="secondary" className="h-12" disabled={exercise.sets.length >= 20} onClick={() => addSet(exerciseIndex)}>Add set</Button>
-              <Button type="button" variant="outline" className="h-12" disabled={!last} onClick={() => copyLast(exerciseIndex)}>Copy last sets</Button>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+              <button type="button" className="min-h-11 underline-offset-2 hover:underline focus-visible:underline disabled:opacity-40" disabled={exercise.sets.length >= 20} onClick={() => addSet(exerciseIndex)}>Add set</button>
+              {exercise.sets.length > 1 ? (
+                <button type="button" className="min-h-11 underline-offset-2 hover:underline focus-visible:underline" onClick={() => removeSet(exerciseIndex, exercise.sets.length - 1)}>Remove set</button>
+              ) : null}
+              <button
+                type="button"
+                className="min-h-11 underline-offset-2 hover:underline focus-visible:underline"
+                onClick={() => setDraft((current) => ({ ...current, exercises: current.exercises.filter((_, index) => index !== exerciseIndex) }))}
+              >
+                Remove exercise
+              </button>
             </div>
           </section>
         );
@@ -337,7 +336,7 @@ export function WorkoutEditor({ session, onClose }: { session: LiftSession; onCl
         className="h-12"
         onClick={() => setDraft((current) => ({
           ...current,
-          exercises: [...current.exercises, { name: "", repMin: null, repMax: null, targetSets: 1, sets: [{ weight: "", reps: "" }] }],
+          exercises: [...current.exercises, blankExercise()],
         }))}
       >
         Add exercise
@@ -387,48 +386,8 @@ export function WorkoutEditor({ session, onClose }: { session: LiftSession; onCl
 
   function removeSet(exerciseIndex: number, setIndex: number) {
     patchExercise(exerciseIndex, (exercise) => {
-      if (exercise.sets.length <= 1) return { ...exercise, sets: [{ weight: "", reps: "" }] };
+      if (exercise.sets.length <= 1) return exercise;
       return { ...exercise, sets: exercise.sets.filter((_, index) => index !== setIndex) };
-    });
-  }
-
-  function copyLast(exerciseIndex: number) {
-    setDraft((current) => {
-      const exercise = current.exercises[exerciseIndex];
-      if (!exercise) return current;
-      const stats = history.find((item) => item.key === normalizeExerciseName(exercise.name));
-      const last = stats?.last?.sets ?? [];
-      if (last.length === 0) return current;
-      const exercises = current.exercises.slice();
-      exercises[exerciseIndex] = {
-        ...exercise,
-        sets: last.map((set) => ({ weight: formatLoad(set.weight), reps: String(set.reps) })),
-      };
-      return { ...current, exercises };
-    });
-  }
-
-  function switchLift(exerciseIndex: number, nextName: string) {
-    setDraft((current) => {
-      const exercise = current.exercises[exerciseIndex];
-      if (!exercise) return current;
-      const stats = history.find((item) => item.key === normalizeExerciseName(nextName));
-      const lastSets = stats?.last?.sets ?? [];
-      const sets = exercise.sets.map((set, index) => {
-        const prior = lastSets[index] ?? lastSets.at(-1);
-        return {
-          weight: prior ? formatLoad(prior.weight) : set.weight,
-          reps: set.reps.trim() === "" ? "" : set.reps,
-        };
-      });
-      const slotCount = Math.max(sets.length, lastSets.length);
-      while (sets.length < slotCount && sets.length < 20) {
-        const prior = lastSets[sets.length];
-        sets.push({ weight: prior ? formatLoad(prior.weight) : sets.at(-1)?.weight ?? "", reps: "" });
-      }
-      const exercises = current.exercises.slice();
-      exercises[exerciseIndex] = { ...exercise, name: nextName, sets };
-      return { ...current, exercises };
     });
   }
 }

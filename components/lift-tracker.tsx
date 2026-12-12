@@ -18,7 +18,7 @@ import {
   type ExerciseSessionPoint,
   type LiftSession,
 } from "@/lib/lifts";
-import { buildTemplateSession, templateByKey, templateForWeekday, WORKOUT_TEMPLATES } from "@/lib/templates";
+import { buildTemplateSession, DEFAULT_SETS, templateByKey, templateForWeekday, WORKOUT_TEMPLATES } from "@/lib/templates";
 import { useLog } from "./log-context";
 
 export type LiftLaunch =
@@ -88,7 +88,13 @@ function emptyAdHoc(day: string): LiftSession {
     createdAt: new Date().toISOString(),
     title: "",
     templateKey: null,
-    exercises: [{ name: "", sets: [{ weight: 0, reps: 0 }], repMin: null, repMax: null, targetSets: 1 }],
+    exercises: [{
+      name: "",
+      sets: Array.from({ length: DEFAULT_SETS }, () => ({ weight: 0, reps: 0 })),
+      repMin: null,
+      repMax: null,
+      targetSets: DEFAULT_SETS,
+    }],
   };
 }
 
@@ -143,7 +149,7 @@ function TrainView({ onEdit, onAdHoc }: { onEdit: (session: LiftSession) => void
       </div>
       <Button type="button" variant="outline" className="h-12" onClick={() => onAdHoc(log.today)}>Log a lift</Button>
       <p className="text-xs text-muted-foreground">
-        Each template opens with its target sets and rep range. Add, rename, or remove any lift before you save. Where the plan lists two options, switch between them. Each option keeps its own history.
+        Each workout opens with three sets. Type the weight and reps. Last time stays beside each set. Add or remove a set only if the session needs it.
       </p>
     </div>
   );
