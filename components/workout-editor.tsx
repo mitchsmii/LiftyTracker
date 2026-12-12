@@ -1,29 +1,21 @@
 "use client";
 
-import { useMemo, useState, type FocusEvent } from "react";
+import { Fragment, useMemo, useState, type FocusEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMonthDay } from "@/lib/dates";
 import {
-  badgeHighlighted,
-  badgeLabels,
-  bestE1rmSet,
   displayName,
   formatLoad,
-  formatSet,
-  formatWhole,
   normalizeExerciseName,
-  progressionStatus,
   recentExerciseNames,
   summarizeExercises,
-  workingBadge,
   type ExerciseStats,
   type LiftExercise,
   type LiftSession,
-  type WorkingBadge,
 } from "@/lib/lifts";
-import { DEFAULT_SETS, loadIncrement, templateByKey, templateExerciseNames } from "@/lib/templates";
+import { DEFAULT_SETS, templateByKey, templateExerciseNames } from "@/lib/templates";
 import { useLog } from "./log-context";
 
 type DraftSet = { weight: string; reps: string };
@@ -45,8 +37,6 @@ type Draft = {
   templateKey: string | null;
   exercises: DraftExercise[];
 };
-
-const EMPTY_BADGE: WorkingBadge = { beatLast: false, beatSet: false, weightPR: false, e1rmPR: false, matchedLast: false };
 
 function toDraft(session: LiftSession, history: ExerciseStats[]): Draft {
   const exercises = session.exercises
@@ -150,10 +140,34 @@ function selectOnFocus(event: FocusEvent<HTMLInputElement>) {
   event.currentTarget.select();
 }
 
+function targetLabel(exercise: DraftExercise): string | null {
+  if (exercise.repMin == null || exercise.repMax == null || exercise.repMin <= 0) return null;
+  const sets = exercise.targetSets > 0 ? exercise.targetSets : exercise.sets.length;
+  return `${sets}×${exercise.repMin}–${exercise.repMax}`;
+}
+
+/** One all-time max for this lift: heaviest weight, and the reps logged at that weight. */
+function maxLabel(stats: ExerciseStats | undefined): string | null {
+  if (!stats || stats.sessionCount <= 0) return null;
+  return `Max ${formatLoad(stats.topWeight)} lb × ${stats.topWeightReps}`;
+}
+
+function beatsMaxWeight(weightText: string, stats: ExerciseStats | undefined): boolean {
+  if (!stats || stats.sessionCount <= 0) return false;
+  const weight = Number(weightText);
+  return Number.isFinite(weight) && weight > stats.topWeight;
+}
+
+function workoutDateLabel(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  return `${formatMonthDay(iso)}, ${iso.slice(0, 4)}`;
+}
+
 export function WorkoutEditor({ session, onClose }: { session: LiftSession; onClose: () => void }) {
   const log = useLog();
   const history = useMemo(() => summarizeExercises(log.sessions, session.id), [log.sessions, session.id]);
   const [draft, setDraft] = useState(() => toDraft(session, history));
+  const [renaming, setRenaming] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const template = draft.templateKey ? templateByKey(draft.templateKey) : undefined;
@@ -179,194 +193,6 @@ export function WorkoutEditor({ session, onClose }: { session: LiftSession; onCl
     });
   }
 
-  async function save() {
-    const built = sessionFromDraft(draft);
-    if (!built.ok) {
-      setFormError(built.error);
-      return;
-    }
-    setSaving(true);
-    setFormError(null);
-    try {
-      await log.saveLift(built.session);
-      onClose();
-    } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : "Save failed.");
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      <div className="sticky top-[env(safe-area-inset-top)] z-20 -mx-4 flex items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur">
-        <Button type="button" variant="ghost" className="h-11 px-3" onClick={onClose}>Close</Button>
-        <div className="min-w-0 flex-1 text-center">
-          <p className="truncate font-medium">{draft.title.trim() || "Workout"}</p>
-          <p className="truncate text-xs text-muted-foreground">{template?.note || formatMonthDay(draft.day)}</p>
-        </div>
-        <Button type="submit" className="h-11 px-4" disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
-      </div>
-
-      <div className="grid gap-2">
-        <Input className="h-12" aria-label="Workout name" placeholder="Workout name" value={draft.title} onChange={(event) => {
-          const title = event.target.value;
-          setDraft((current) => ({ ...current, title }));
-        }} />
-        <Input className="h-12" type="date" aria-label="Workout date" value={draft.day} max={log.today} onChange={(event) => {
-          const day = event.target.value;
-          setDraft((current) => ({ ...current, day }));
-        }} />
-      </div>
-
-      {draft.exercises.map((exercise, exerciseIndex) => {
-        const stats = history.find((item) => item.key === normalizeExerciseName(exercise.name));
-        const last = stats?.last;
-        const estimated = last ? bestE1rmSet(last.sets) : null;
-        const increment = loadIncrement(draft.templateKey, exercise.name);
-        const slots = exercise.sets.map((set) => ({
-          weight: set.weight.trim() === "" ? (set.reps.trim() === "" ? null : 0) : Number(set.weight),
-          reps: set.reps.trim() === "" ? null : Number(set.reps),
-        }));
-        const cue = progressionStatus(slots, exercise.repMin, exercise.repMax, increment);
-        const recordIsHigher = Boolean(stats && last && (stats.topWeight > last.best.weight || (stats.topWeight === last.best.weight && stats.topWeightReps > last.best.reps) || (estimated != null && stats.bestE1rm > estimated.e1rm + 0.05)));
-        return (
-          <section key={exerciseIndex} className="rounded-3xl bg-card p-3 ring-1 ring-foreground/10">
-            <Input
-              className="h-12"
-              aria-label="Exercise"
-              autoCapitalize="words"
-              autoComplete="off"
-              placeholder="Exercise"
-              value={exercise.name}
-              onChange={(event) => {
-                const name = event.target.value;
-                patchExercise(exerciseIndex, (current) => withLastWeights(current, name, history));
-              }}
-            />
-            {exercise.name.trim() === "" ? (
-              <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-                {suggestions.slice(0, 8).map((name) => (
-                  <Button key={name} type="button" variant="outline" className="h-10 shrink-0" onClick={() => patchExercise(exerciseIndex, (current) => withLastWeights(current, name, history))}>
-                    {name}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-
-            <div className="mt-3">
-              <p className="font-serif text-3xl leading-none">{last ? `Beat ${formatSet(last.best.weight, last.best.reps)}` : "First session"}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {last && estimated
-                  ? `${formatMonthDay(last.day)} · e1RM ${formatWhole(estimated.e1rm)} from ${formatSet(estimated.weight, estimated.reps)}`
-                  : "Log the sets. Next time they show up here."}
-                {recordIsHigher && stats ? ` · record ${formatSet(stats.topWeight, stats.topWeightReps)}, e1RM ${formatWhole(stats.bestE1rm)}` : ""}
-              </p>
-              {last ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {last.sets.map((set, index) => (
-                    <span key={index} className="rounded-full bg-background px-2.5 py-1 text-xs tabular-nums ring-1 ring-foreground/10">
-                      {formatSet(set.weight, set.reps)}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            {cue.status !== "no-range" ? (
-              <p className={`mt-3 rounded-2xl px-3 py-2 text-sm ${cueTone(cue.status)}`}>{cue.message}</p>
-            ) : null}
-
-            <div className="mt-3 flex flex-col gap-2">
-              {exercise.sets.map((set, setIndex) => {
-                const aligned = last?.sets[setIndex];
-                const weight = set.weight.trim() === "" ? Number.NaN : Number(set.weight);
-                const reps = set.reps.trim() === "" ? Number.NaN : Number(set.reps);
-                const badge = Number.isFinite(weight) && Number.isFinite(reps) ? workingBadge(weight, reps, aligned, stats) : EMPTY_BADGE;
-                const labels = badgeLabels(badge);
-                const highlighted = badgeHighlighted(badge);
-                const topOfRange = exercise.repMax != null && Number.isFinite(reps) && reps >= exercise.repMax;
-                return (
-                  <div key={setIndex} className={`rounded-2xl p-2 ${highlighted ? "bg-emerald-500/15 ring-2 ring-emerald-400" : "bg-background/40"}`}>
-                    <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-                      <span className="font-medium">Set {setIndex + 1}</span>
-                      <span className="tabular-nums text-muted-foreground">{aligned ? `Last ${formatSet(aligned.weight, aligned.reps)}` : "No last set"}</span>
-                    </div>
-                    <div className="grid grid-cols-[1fr_5.5rem] gap-2">
-                      <Input className="h-12 px-2 text-center text-xl tabular-nums" inputMode="decimal" aria-label={`Set ${setIndex + 1} weight in pounds`} value={set.weight} placeholder={aligned ? formatLoad(aligned.weight) : ""} onFocus={selectOnFocus} onChange={(event) => updateSet(exerciseIndex, setIndex, { weight: event.target.value })} />
-                      <Input className="h-12 px-2 text-center text-xl tabular-nums" inputMode="numeric" aria-label={`Set ${setIndex + 1} reps`} value={set.reps} placeholder={aligned ? String(aligned.reps) : ""} onFocus={selectOnFocus} onChange={(event) => updateSet(exerciseIndex, setIndex, { reps: event.target.value })} />
-                      <span className="text-center text-[11px] text-muted-foreground">lb</span>
-                      <span className="text-center text-[11px] text-muted-foreground">reps</span>
-                    </div>
-                    {labels.length > 0 || topOfRange ? (
-                      <p className={`mt-1 text-xs ${highlighted ? "font-medium text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}`}>
-                        {labels.join(" · ") || "Top of range"}
-                      </p>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-              <button type="button" className="min-h-11 underline-offset-2 hover:underline focus-visible:underline disabled:opacity-40" disabled={exercise.sets.length >= 20} onClick={() => addSet(exerciseIndex)}>Add set</button>
-              {exercise.sets.length > 1 ? (
-                <button type="button" className="min-h-11 underline-offset-2 hover:underline focus-visible:underline" onClick={() => removeSet(exerciseIndex, exercise.sets.length - 1)}>Remove set</button>
-              ) : null}
-              <button
-                type="button"
-                className="min-h-11 underline-offset-2 hover:underline focus-visible:underline"
-                onClick={() => setDraft((current) => ({ ...current, exercises: current.exercises.filter((_, index) => index !== exerciseIndex) }))}
-              >
-                Remove exercise
-              </button>
-            </div>
-          </section>
-        );
-      })}
-
-      <Button
-        type="button"
-        variant="outline"
-        className="h-12"
-        onClick={() => setDraft((current) => ({
-          ...current,
-          exercises: [...current.exercises, blankExercise()],
-        }))}
-      >
-        Add exercise
-      </Button>
-      <Textarea value={draft.notes} placeholder="Session note" onChange={(event) => {
-        const notes = event.target.value;
-        setDraft((current) => ({ ...current, notes }));
-      }} />
-      {formError ? <p className="text-sm text-destructive" role="alert">{formError}</p> : null}
-      <Button type="submit" className="h-14 text-base" disabled={saving}>{saving ? "Saving…" : "Save workout"}</Button>
-      {log.sessions.some((item) => item.id === draft.id) ? (
-        <Button
-          type="button"
-          variant="destructive"
-          className="h-12"
-          onClick={async () => {
-            try {
-              await log.deleteLift(draft.id);
-              onClose();
-            } catch (reason) {
-              setFormError(reason instanceof Error ? reason.message : "Couldn't delete the workout.");
-            }
-          }}
-        >
-          Delete workout
-        </Button>
-      ) : null}
-    </form>
-  );
-
   function updateSet(exerciseIndex: number, setIndex: number, patch: Partial<DraftSet>) {
     patchExercise(exerciseIndex, (exercise) => {
       const sets = exercise.sets.slice();
@@ -390,10 +216,205 @@ export function WorkoutEditor({ session, onClose }: { session: LiftSession; onCl
       return { ...exercise, sets: exercise.sets.filter((_, index) => index !== setIndex) };
     });
   }
-}
 
-function cueTone(status: string): string {
-  if (status === "add-weight") return "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200";
-  if (status === "under") return "bg-amber-500/15 text-amber-800 dark:text-amber-200";
-  return "bg-background text-muted-foreground";
+  async function save() {
+    const built = sessionFromDraft(draft);
+    if (!built.ok) {
+      setFormError(built.error);
+      return;
+    }
+    setSaving(true);
+    setFormError(null);
+    try {
+      await log.saveLift(built.session);
+      onClose();
+    } catch (reason) {
+      setFormError(reason instanceof Error ? reason.message : "Save failed.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <div className="sticky top-0 z-20 -mx-4 -mt-4 border-b bg-background/95 px-3 pt-2 pb-1.5 backdrop-blur">
+        <div className="flex items-center gap-1">
+          <Button type="button" variant="ghost" className="h-9 px-2.5" onClick={onClose}>Close</Button>
+          <input
+            aria-label="Workout name"
+            className="min-w-0 flex-1 truncate bg-transparent text-center text-sm font-medium outline-none placeholder:text-muted-foreground"
+            placeholder="Workout"
+            value={draft.title}
+            onChange={(event) => {
+              const title = event.target.value;
+              setDraft((current) => ({ ...current, title }));
+            }}
+          />
+          <Button type="submit" className="h-9 px-3" disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
+        </div>
+        <div className="flex justify-center">
+          <label className="relative inline-flex cursor-pointer items-center">
+            <span aria-hidden className="text-[11px] text-muted-foreground">{workoutDateLabel(draft.day)}{template?.note ? ` · ${template.note}` : ""}</span>
+            <input
+              type="date"
+              aria-label="Workout date"
+              className="absolute inset-0 cursor-pointer opacity-0"
+              value={draft.day}
+              max={log.today}
+              onChange={(event) => {
+                const day = event.target.value;
+                if (!day) return;
+                setDraft((current) => ({ ...current, day }));
+              }}
+            />
+          </label>
+        </div>
+      </div>
+
+      {draft.exercises.map((exercise, exerciseIndex) => {
+        const stats = history.find((item) => item.key === normalizeExerciseName(exercise.name));
+        const target = targetLabel(exercise);
+        const max = maxLabel(stats);
+        const editingName = renaming === exerciseIndex || exercise.name.trim() === "";
+        return (
+          <section key={exerciseIndex} className="rounded-2xl bg-card px-2.5 py-2 ring-1 ring-foreground/10">
+            <div className="min-w-0">
+              {editingName ? (
+                <input
+                  aria-label="Exercise"
+                  autoCapitalize="words"
+                  autoComplete="off"
+                  autoFocus={renaming === exerciseIndex}
+                  className="w-full bg-transparent text-[15px] leading-tight font-medium outline-none placeholder:text-muted-foreground"
+                  placeholder="Exercise"
+                  value={exercise.name}
+                  onBlur={() => setRenaming((current) => (current === exerciseIndex ? null : current))}
+                  onChange={(event) => {
+                    const name = event.target.value;
+                    patchExercise(exerciseIndex, (current) => withLastWeights(current, name, history));
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="block w-full truncate text-left text-[15px] leading-tight font-medium"
+                  onClick={() => setRenaming(exerciseIndex)}
+                >
+                  {exercise.name}
+                </button>
+              )}
+              {target || max ? (
+                <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[11px] leading-tight tabular-nums">
+                  {target ? <span className="text-muted-foreground">{target}</span> : null}
+                  {max ? <span className="font-medium text-foreground/80">{max}</span> : null}
+                </p>
+              ) : null}
+            </div>
+
+            {exercise.name.trim() === "" ? (
+              <div className="mt-1.5 flex gap-1.5 overflow-x-auto">
+                {suggestions.slice(0, 8).map((name) => (
+                  <Button key={name} type="button" variant="outline" size="sm" className="shrink-0" onClick={() => patchExercise(exerciseIndex, (current) => withLastWeights(current, name, history))}>
+                    {name}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="mt-1.5 grid grid-cols-[1.15rem_minmax(0,1fr)_4.25rem_1.4rem] items-center gap-x-1.5 gap-y-1">
+              <span className="text-center text-[10px] text-muted-foreground">Set</span>
+              <span className="text-center text-[10px] text-muted-foreground">lb</span>
+              <span className="text-center text-[10px] text-muted-foreground">reps</span>
+              <span aria-hidden className="text-[10px]"> </span>
+              {exercise.sets.map((set, setIndex) => {
+                const record = beatsMaxWeight(set.weight, stats);
+                const field = record
+                  ? "h-9 border-emerald-400/80 bg-emerald-500/15 text-center text-base tabular-nums ring-1 ring-emerald-400"
+                  : "h-9 bg-background/50 text-center text-base tabular-nums";
+                return (
+                  <Fragment key={setIndex}>
+                    <span className="text-center text-xs tabular-nums text-muted-foreground">{setIndex + 1}</span>
+                    <Input
+                      className={`${field} px-1`}
+                      inputMode="decimal"
+                      aria-label={record ? `Set ${setIndex + 1} weight in pounds, personal record` : `Set ${setIndex + 1} weight in pounds`}
+                      value={set.weight}
+                      onFocus={selectOnFocus}
+                      onChange={(event) => updateSet(exerciseIndex, setIndex, { weight: event.target.value })}
+                    />
+                    <Input
+                      className={`${field} px-1`}
+                      inputMode="numeric"
+                      aria-label={`Set ${setIndex + 1} reps`}
+                      value={set.reps}
+                      onFocus={selectOnFocus}
+                      onChange={(event) => updateSet(exerciseIndex, setIndex, { reps: event.target.value })}
+                    />
+                    <span className={`text-center text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 ${record ? "" : "invisible"}`} aria-hidden={!record}>PR</span>
+                  </Fragment>
+                );
+              })}
+            </div>
+
+            <div className="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground">
+              <button type="button" className="py-0.5 underline-offset-2 hover:underline disabled:opacity-40" disabled={exercise.sets.length >= 20} onClick={() => addSet(exerciseIndex)}>Add set</button>
+              {exercise.sets.length > 1 ? (
+                <button type="button" className="py-0.5 underline-offset-2 hover:underline" onClick={() => removeSet(exerciseIndex, exercise.sets.length - 1)}>Remove set</button>
+              ) : null}
+              <button
+                type="button"
+                className="py-0.5 underline-offset-2 hover:underline"
+                onClick={() => {
+                  setRenaming(null);
+                  setDraft((current) => ({ ...current, exercises: current.exercises.filter((_, index) => index !== exerciseIndex) }));
+                }}
+              >
+                Remove exercise
+              </button>
+            </div>
+          </section>
+        );
+      })}
+
+      <Button
+        type="button"
+        variant="outline"
+        className="h-9"
+        onClick={() => setDraft((current) => ({
+          ...current,
+          exercises: [...current.exercises, blankExercise()],
+        }))}
+      >
+        Add exercise
+      </Button>
+      <Textarea className="min-h-12" value={draft.notes} placeholder="Session note" onChange={(event) => {
+        const notes = event.target.value;
+        setDraft((current) => ({ ...current, notes }));
+      }} />
+      {formError ? <p className="text-sm text-destructive" role="alert">{formError}</p> : null}
+      <Button type="submit" className="h-10" disabled={saving}>{saving ? "Saving…" : "Save workout"}</Button>
+      {log.sessions.some((item) => item.id === draft.id) ? (
+        <Button
+          type="button"
+          variant="destructive"
+          className="h-9"
+          onClick={async () => {
+            try {
+              await log.deleteLift(draft.id);
+              onClose();
+            } catch (reason) {
+              setFormError(reason instanceof Error ? reason.message : "Couldn't delete the workout.");
+            }
+          }}
+        >
+          Delete workout
+        </Button>
+      ) : null}
+    </form>
+  );
 }

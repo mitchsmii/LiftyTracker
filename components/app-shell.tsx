@@ -48,9 +48,9 @@ function Shell() {
     );
   }
   return (
-    <div className="min-h-dvh bg-background">
-      <div className="mx-auto flex min-h-dvh max-w-md flex-col">
-        <main className="flex-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
+    <div className="h-dvh bg-background">
+      <div className="mx-auto flex h-full max-w-md flex-col pt-[env(safe-area-inset-top)]">
+        <main className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6">
           {tab === "today" ? (
             <TodayScreen
               onPhotos={() => setTab("photos")}
@@ -66,7 +66,7 @@ function Shell() {
           {tab === "photos" ? <PhotosScreen onOpenDay={() => setTab("today")} /> : null}
           {tab === "more" ? <MoreScreen /> : null}
         </main>
-        <nav className="sticky bottom-0 grid grid-cols-4 border-t bg-background/95 px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1">
+        <nav className="grid shrink-0 grid-cols-4 border-t bg-background px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1">
           {(["today", "lifts", "photos", "more"] as Tab[]).map((item) => (
             <button key={item} type="button" aria-current={tab === item ? "page" : undefined} className={`min-h-14 rounded-xl text-sm capitalize ${tab === item ? "text-foreground" : "text-muted-foreground"}`} onClick={() => setTab(item)}>
               {item === "today" ? "Today" : item === "lifts" ? "Lifts" : item === "photos" ? "Photos" : "More"}
