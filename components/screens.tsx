@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { addDays, formatMonthDay, formatWeekday } from "@/lib/dates";
-import { STARTER_LIFTS, badgesForSet, bestSet, summarizeExercises, type LiftSession } from "@/lib/lifts";
+import { badgeHighlighted, formatSet, normalizeExerciseName, summarizeExercises, workingBadge } from "@/lib/lifts";
+import { templateForWeekday } from "@/lib/templates";
 import { useLog, type DayLog, type Habit } from "./log-context";
 
 function emptyDay(day: string): DayLog {
@@ -21,7 +22,19 @@ function emptyDay(day: string): DayLog {
   };
 }
 
-export function TodayScreen({ onLifts, onPhotos }: { onLifts: () => void; onPhotos: () => void }) {
+export function TodayScreen({
+  onPhotos,
+  onOpenLifts,
+  onStartTemplate,
+  onStartAdHoc,
+  onEditSession,
+}: {
+  onPhotos: () => void;
+  onOpenLifts: () => void;
+  onStartTemplate: (templateKey: string, day: string) => void;
+  onStartAdHoc: (day: string) => void;
+  onEditSession: (sessionId: string) => void;
+}) {
   const log = useLog();
   const [selected, setSelected] = useState<string | null>(null);
   const dayKey = selected && selected <= log.today ? selected : log.today;
@@ -29,6 +42,7 @@ export function TodayScreen({ onLifts, onPhotos }: { onLifts: () => void; onPhot
   const photo = log.photoUrl(dayKey);
   useEffect(() => { if (log.photos.includes(dayKey)) log.loadPhoto(dayKey); }, [dayKey, log]);
   const lifts = log.sessions.filter((session) => session.day === dayKey);
+  const suggested = templateForWeekday(formatWeekday(dayKey));
 
   async function patch(next: Partial<DayLog>) {
     try { await log.saveDay(dayKey, next); } catch (reason) { alert(reason instanceof Error ? reason.message : "Couldn't save."); }
@@ -93,16 +107,43 @@ export function TodayScreen({ onLifts, onPhotos }: { onLifts: () => void; onPhot
       <section className="rounded-3xl bg-card p-4 ring-1 ring-foreground/10">
         <div className="flex items-center justify-between">
           <h2 className="font-serif text-2xl">Lifts</h2>
-          <Button type="button" className="h-11" onClick={onLifts}>{lifts.length ? "Edit" : "Log session"}</Button>
+          <Button type="button" className="h-11" onClick={onOpenLifts}>Open</Button>
         </div>
-        {lifts.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">No session this day.</p> : lifts.map((session) => (
-          <ul key={session.id} className="mt-3 space-y-1 text-sm">
-            {session.exercises.map((exercise) => {
-              const best = bestSet(exercise.sets);
-              return <li key={exercise.name}>{exercise.name}{best ? ` · ${best.weight} × ${best.reps}` : ""}</li>;
-            })}
-          </ul>
-        ))}
+        {suggested && !lifts.some((session) => session.templateKey === suggested.key) ? (
+          <Button type="button" className="mt-3 h-12 w-full" onClick={() => onStartTemplate(suggested.key, dayKey)}>Start {suggested.name}</Button>
+        ) : null}
+        {!suggested && lifts.length === 0 ? (
+          <Button type="button" variant="outline" className="mt-3 h-12 w-full" onClick={() => onStartAdHoc(dayKey)}>Log a lift</Button>
+        ) : null}
+        {lifts.length === 0 && suggested ? <p className="mt-2 text-sm text-muted-foreground">{suggested.note}</p> : null}
+        {lifts.map((session) => {
+          const prior = summarizeExercises(log.sessions, session.id);
+          return (
+            <div key={session.id} className="mt-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-medium">{session.title?.trim() || "Workout"}</p>
+                <Button type="button" variant="outline" className="h-10" onClick={() => onEditSession(session.id)}>Edit</Button>
+              </div>
+              <ul className="mt-2 space-y-1 text-sm">
+                {session.exercises.filter((exercise) => exercise.name.trim()).map((exercise, index) => {
+                  const stats = prior.find((item) => item.key === normalizeExerciseName(exercise.name));
+                  const beat = exercise.sets.some((set, setIndex) => badgeHighlighted(workingBadge(set.weight, set.reps, stats?.last?.sets[setIndex], stats)));
+                  const top = exercise.sets.reduce<{ weight: number; reps: number } | null>((picked, set) => {
+                    if (set.reps <= 0) return picked;
+                    if (!picked || set.weight > picked.weight || (set.weight === picked.weight && set.reps > picked.reps)) return set;
+                    return picked;
+                  }, null);
+                  return (
+                    <li key={`${exercise.name}-${index}`}>
+                      {exercise.name}{top ? ` · ${formatSet(top.weight, top.reps)}` : ""}
+                      {beat ? <span className="text-emerald-700 dark:text-emerald-300"> · Beat last</span> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
       </section>
       <Textarea key={`${dayKey}-note-${day.note}`} placeholder="Note for the day" defaultValue={day.note} className="min-h-16" onBlur={(event) => {
         if (event.target.value !== day.note) void patch({ note: event.target.value });
@@ -142,104 +183,6 @@ function HabitRow({ habit, day, value }: { habit: Habit; day: string; value: num
       </div>
     </section>
   );
-}
-
-export function LiftsScreen() {
-  const log = useLog();
-  const [editing, setEditing] = useState<LiftSession | null>(null);
-  const [kind, setKind] = useState("Run");
-  const [minutes, setMinutes] = useState("30");
-  if (editing) return <LiftEditor session={editing} onClose={() => setEditing(null)} />;
-  return (
-    <div className="flex flex-col gap-4">
-      <h1 className="font-serif text-5xl">Lifts</h1>
-      <Button type="button" className="h-12" onClick={() => setEditing({ id: crypto.randomUUID(), day: log.today, notes: "", createdAt: new Date().toISOString(), exercises: [{ name: "Bench Press", sets: [{ weight: 0, reps: 5 }] }] })}>New session</Button>
-      {log.sessions.map((session) => (
-        <button key={session.id} type="button" className="rounded-2xl bg-card p-4 text-left ring-1 ring-foreground/10" onClick={() => setEditing(session)}>
-          <p className="font-medium">{formatMonthDay(session.day)}</p>
-          <p className="text-sm text-muted-foreground">{session.exercises.map((exercise) => exercise.name).join(" · ") || "Empty session"}</p>
-        </button>
-      ))}
-      <h2 className="mt-4 font-serif text-3xl">Cardio</h2>
-      <div className="grid grid-cols-[1fr_5rem_auto] gap-2">
-        <Input className="h-12" value={kind} onChange={(event) => setKind(event.target.value)} aria-label="Cardio type" />
-        <Input className="h-12" inputMode="numeric" value={minutes} onChange={(event) => setMinutes(event.target.value)} aria-label="Minutes" />
-        <Button type="button" className="h-12" onClick={() => void log.saveCardio({ day: log.today, kind, duration_min: Number(minutes) || 1, notes: "" })}>Add</Button>
-      </div>
-      {log.cardio.slice(0, 8).map((entry) => (
-        <div key={entry.id} className="flex items-center justify-between text-sm">
-          <span>{formatMonthDay(entry.day)} · {entry.kind} · {entry.duration_min} min</span>
-          <Button type="button" variant="ghost" onClick={() => void log.deleteCardio(entry.id)}>Remove</Button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function LiftEditor({ session, onClose }: { session: LiftSession; onClose: () => void }) {
-  const log = useLog();
-  const [draft, setDraft] = useState(session);
-  const history = useMemo(() => summarizeExercises(log.sessions, draft.id), [draft.id, log.sessions]);
-  const [saving, setSaving] = useState(false);
-  return (
-    <form className="flex flex-col gap-4" onSubmit={async (event) => {
-      event.preventDefault();
-      setSaving(true);
-      try { await log.saveLift(draft); onClose(); } catch (reason) { alert(reason instanceof Error ? reason.message : "Save failed."); } finally { setSaving(false); }
-    }}>
-      <div className="flex items-center justify-between">
-        <h1 className="font-serif text-4xl">Session</h1>
-        <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
-      </div>
-      <Input type="date" className="h-12" value={draft.day} max={log.today} onChange={(event) => setDraft({ ...draft, day: event.target.value })} />
-      {draft.exercises.map((exercise, exerciseIndex) => {
-        const stats = history.find((item) => item.key === exercise.name.trim().toLowerCase());
-        const last = stats?.last?.best;
-        return (
-          <section key={exerciseIndex} className="rounded-2xl bg-card p-3 ring-1 ring-foreground/10">
-            <Input className="h-12" list="lift-names" value={exercise.name} aria-label="Exercise" onChange={(event) => {
-              const exercises = draft.exercises.slice();
-              exercises[exerciseIndex] = { ...exercise, name: event.target.value };
-              setDraft({ ...draft, exercises });
-            }} />
-            <p className="mt-1 text-sm text-muted-foreground">{last ? `Last ${formatMonthDay(stats!.last!.day)}: ${last.weight} × ${last.reps}` : "No earlier session"}{stats ? ` · best ${stats.topWeight} lb` : ""}</p>
-            {exercise.sets.map((set, setIndex) => {
-              const badge = badgesForSet(set.weight, set.reps, stats);
-              return (
-                <div key={setIndex} className="mt-2 grid grid-cols-[1fr_5rem] gap-2">
-                  <Input className="h-12" inputMode="decimal" aria-label="Weight" value={set.weight} onChange={(event) => updateSet(exerciseIndex, setIndex, Number(event.target.value), set.reps)} />
-                  <Input className="h-12" inputMode="numeric" aria-label="Reps" value={set.reps} onChange={(event) => updateSet(exerciseIndex, setIndex, set.weight, Number(event.target.value))} />
-                  <p className="col-span-2 text-xs text-primary">
-                    {[badge.beatLast ? "Beat last" : "", badge.weightPR ? "Weight PR" : "", badge.e1rmPR ? "1RM PR" : "", badge.matchedLast ? "Matched last" : ""].filter(Boolean).join(" · ")}
-                  </p>
-                </div>
-              );
-            })}
-            <Button type="button" variant="secondary" className="mt-2 h-11" onClick={() => {
-              const exercises = draft.exercises.slice();
-              exercises[exerciseIndex] = { ...exercise, sets: [...exercise.sets, { weight: exercise.sets.at(-1)?.weight ?? 0, reps: exercise.sets.at(-1)?.reps ?? 5 }] };
-              setDraft({ ...draft, exercises });
-            }}>Add set</Button>
-          </section>
-        );
-      })}
-      <datalist id="lift-names">{STARTER_LIFTS.map((name) => <option key={name} value={name} />)}</datalist>
-      <Button type="button" variant="outline" className="h-12" onClick={() => setDraft({ ...draft, exercises: [...draft.exercises, { name: "", sets: [{ weight: 0, reps: 5 }] }] })}>Add exercise</Button>
-      <Textarea value={draft.notes} placeholder="Session note" onChange={(event) => setDraft({ ...draft, notes: event.target.value })} />
-      <Button type="submit" className="h-12" disabled={saving}>{saving ? "Saving…" : "Save session"}</Button>
-      {log.sessions.some((item) => item.id === draft.id) ? (
-        <Button type="button" variant="destructive" className="h-12" onClick={async () => { await log.deleteLift(draft.id); onClose(); }}>Delete session</Button>
-      ) : null}
-    </form>
-  );
-
-  function updateSet(exerciseIndex: number, setIndex: number, weight: number, reps: number) {
-    const exercises = draft.exercises.slice();
-    const sets = exercises[exerciseIndex].sets.slice();
-    sets[setIndex] = { weight: Number.isFinite(weight) ? weight : 0, reps: Number.isFinite(reps) ? reps : 0 };
-    exercises[exerciseIndex] = { ...exercises[exerciseIndex], sets };
-    setDraft({ ...draft, exercises });
-  }
 }
 
 export function PhotosScreen({ onOpenDay }: { onOpenDay: (day: string) => void }) {

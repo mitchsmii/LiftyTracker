@@ -156,11 +156,20 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
       list.push({ weight: num(row.weight) ?? 0, reps: num(row.reps) ?? 0, position: num(row.position) ?? 0 });
       setsByExercise.set(String(row.exercise_id), list);
     }
-    const exercisesBySession = new Map<string, LiftSession["exercises"]>();
+    const exercisesBySession = new Map<string, { position: number; exercise: LiftSession["exercises"][number] }[]>();
     for (const row of exerciseRes.data ?? []) {
       const list = exercisesBySession.get(String(row.session_id)) ?? [];
       const sets = (setsByExercise.get(String(row.id)) ?? []).sort((a, b) => a.position - b.position);
-      list.push({ name: String(row.name), sets: sets.map(({ weight, reps }) => ({ weight, reps })) });
+      list.push({
+        position: num(row.position) ?? 0,
+        exercise: {
+          name: String(row.name),
+          sets: sets.map(({ weight, reps }) => ({ weight, reps })),
+          repMin: num(row.rep_min),
+          repMax: num(row.rep_max),
+          targetSets: num(row.target_sets),
+        },
+      });
       exercisesBySession.set(String(row.session_id), list);
     }
     setSessions((sessionRes.data ?? []).map((row) => ({
@@ -168,7 +177,11 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
       day: String(row.day),
       notes: String(row.notes ?? ""),
       createdAt: String(row.created_at),
-      exercises: exercisesBySession.get(String(row.id)) ?? [],
+      title: String(row.title ?? ""),
+      templateKey: row.template_key == null || row.template_key === "" ? null : String(row.template_key),
+      exercises: (exercisesBySession.get(String(row.id)) ?? [])
+        .sort((a, b) => a.position - b.position)
+        .map((item) => item.exercise),
     })));
     setCardio((cardioRes.data ?? []) as Cardio[]);
     const names = (photoRes.data ?? []).map((file) => file.name.replace(/\.[a-z]+$/i, "")).filter((name) => /^\d{4}-\d{2}-\d{2}$/.test(name));
@@ -294,6 +307,8 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
         user_id: userId,
         day: sessionToSave.day,
         notes: sessionToSave.notes,
+        title: sessionToSave.title ?? "",
+        template_key: sessionToSave.templateKey ?? null,
       });
       await message(sessionError, "Couldn't save the session.");
       await supabase.from("lift_exercises").delete().eq("session_id", sessionToSave.id);
@@ -305,6 +320,9 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
           user_id: userId,
           name: exercise.name,
           position: index,
+          rep_min: exercise.repMin ?? null,
+          rep_max: exercise.repMax ?? null,
+          target_sets: exercise.targetSets ?? null,
         });
         await message(exerciseError, "Couldn't save an exercise.");
         const sets = exercise.sets.filter((set) => set.reps > 0).map((set, setIndex) => ({

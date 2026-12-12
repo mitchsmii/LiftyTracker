@@ -36,3 +36,15 @@ export function formatMonthDay(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(Date.UTC(year, month - 1, day)));
 }
+
+const MONDAY_FIRST = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** 0 = Monday … 6 = Sunday, on the same calendar date `formatWeekday` uses. */
+export function weekdayIndexMonday(iso: string): number {
+  const index = MONDAY_FIRST.indexOf(formatWeekday(iso));
+  return index < 0 ? 0 : index;
+}
+
+export function startOfWeekMonday(iso: string): string {
+  return addDays(iso, -weekdayIndexMonday(iso));
+}
