@@ -149,7 +149,7 @@ function TrainView({ onEdit, onAdHoc }: { onEdit: (session: LiftSession) => void
       </div>
       <Button type="button" variant="outline" className="h-12" onClick={() => onAdHoc(log.today)}>Log a lift</Button>
       <p className="text-xs text-muted-foreground">
-        Each workout opens with three sets. Type the weight and reps. Last time stays beside each set. Add or remove a set only if the session needs it.
+        Each workout opens with three sets. Type the weight and reps. Your heaviest weight for that lift stays on the card. Add or remove a set only if the session needs it.
       </p>
     </div>
   );
