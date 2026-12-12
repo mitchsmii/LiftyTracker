@@ -31,12 +31,20 @@ export function TrendChart({ points, caption }: { points: ChartPoint[]; caption:
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={caption} className="h-44 w-full">
       <line x1={pad.left} x2={width - pad.right} y1={yAt(max)} y2={yAt(max)} className="stroke-foreground/15" />
       <line x1={pad.left} x2={width - pad.right} y1={yAt(min)} y2={yAt(min)} className="stroke-foreground/15" />
-      <text x={pad.left - 6} y={yAt(max) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">
-        {formatWhole(Math.max(...values))}
-      </text>
-      <text x={pad.left - 6} y={yAt(min) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">
-        {formatWhole(Math.min(...values))}
-      </text>
+      {formatWhole(Math.min(...values)) === formatWhole(Math.max(...values)) ? (
+        <text x={pad.left - 6} y={yAt(values[0] ?? 0) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">
+          {formatWhole(values[0] ?? 0)}
+        </text>
+      ) : (
+        <>
+          <text x={pad.left - 6} y={yAt(max) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">
+            {formatWhole(Math.max(...values))}
+          </text>
+          <text x={pad.left - 6} y={yAt(min) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">
+            {formatWhole(Math.min(...values))}
+          </text>
+        </>
+      )}
       <path d={line} fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="stroke-foreground" />
       {points.map((point, index) => {
         const lastPoint = index === points.length - 1;

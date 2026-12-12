@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FocusEvent } from "react";
+import { useEffect, useMemo, useState, type FocusEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -147,6 +147,10 @@ export function WorkoutEditor({ session, onClose }: { session: LiftSession; onCl
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const template = draft.templateKey ? templateByKey(draft.templateKey) : undefined;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    return () => { window.scrollTo(0, 0); };
+  }, []);
   const suggestions = useMemo(() => {
     const names = recentExerciseNames(log.sessions);
     const seen = new Set(names.map((name) => normalizeExerciseName(name)));
@@ -194,7 +198,7 @@ export function WorkoutEditor({ session, onClose }: { session: LiftSession; onCl
         void save();
       }}
     >
-      <div className="sticky top-[env(safe-area-inset-top)] z-20 -mx-4 flex items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur">
+      <div className="sticky top-[env(safe-area-inset-top)] z-20 -mx-4 flex items-center gap-2 border-b bg-background px-4 py-2">
         <Button type="button" variant="ghost" className="h-11 px-3" onClick={onClose}>Close</Button>
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate font-medium">{draft.title.trim() || "Workout"}</p>

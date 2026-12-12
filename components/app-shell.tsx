@@ -66,7 +66,7 @@ function Shell() {
           {tab === "photos" ? <PhotosScreen onOpenDay={() => setTab("today")} /> : null}
           {tab === "more" ? <MoreScreen /> : null}
         </main>
-        <nav className="sticky bottom-0 grid grid-cols-4 border-t bg-background/95 px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1">
+        <nav className="sticky bottom-0 z-30 grid grid-cols-4 border-t bg-background px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1">
           {(["today", "lifts", "photos", "more"] as Tab[]).map((item) => (
             <button key={item} type="button" aria-current={tab === item ? "page" : undefined} className={`min-h-14 rounded-xl text-sm capitalize ${tab === item ? "text-foreground" : "text-muted-foreground"}`} onClick={() => setTab(item)}>
               {item === "today" ? "Today" : item === "lifts" ? "Lifts" : item === "photos" ? "Photos" : "More"}
