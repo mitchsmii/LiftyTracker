@@ -2,71 +2,79 @@ import { describe, expect, it } from "vitest";
 import { epley1RM, type ExerciseStats } from "./lifts";
 import { buildTemplateSession, templateByKey, templateForWeekday, WORKOUT_TEMPLATES, type TemplateExercise } from "./templates";
 
-function plan(key: string): Pick<TemplateExercise, "name" | "sets" | "repMin" | "repMax" | "alternate">[] {
-  return (templateByKey(key)?.exercises ?? []).map(({ name, sets, repMin, repMax, alternate }) => ({
+function plan(key: string): Pick<TemplateExercise, "name" | "sets" | "repMin" | "repMax">[] {
+  return (templateByKey(key)?.exercises ?? []).map(({ name, sets, repMin, repMax }) => ({
     name,
     sets,
     repMin,
     repMax,
-    alternate,
   }));
 }
 
 describe("6-day templates", () => {
   it("uses the exact Monday through Saturday prescriptions", () => {
     expect(plan("push-a")).toEqual([
-      { name: "Barbell Bench Press", sets: 4, repMin: 6, repMax: 8, alternate: undefined },
-      { name: "Incline Dumbbell Press", sets: 3, repMin: 8, repMax: 10, alternate: undefined },
-      { name: "Machine Chest Fly", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
-      { name: "Dumbbell Lateral Raises", sets: 4, repMin: 12, repMax: 15, alternate: undefined },
-      { name: "Overhead Cable Triceps Extension", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
-      { name: "Rope Triceps Pushdown", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
+      { name: "Dumbbell Overhead Press", sets: 3, repMin: 6, repMax: 8 },
+      { name: "Incline Dumbbell Press", sets: 3, repMin: 8, repMax: 12 },
+      { name: "Pec Deck", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Cable Lateral Raises", sets: 3, repMin: 12, repMax: 15 },
+      { name: "Skull Crushers", sets: 3, repMin: 8, repMax: 12 },
+      { name: "Straight-Bar Triceps Pushdown", sets: 3, repMin: 10, repMax: 12 },
     ]);
+    expect(plan("push-a").map((slot) => slot.name).join(" ").toLowerCase()).not.toContain("bench");
     expect(plan("pull-a")).toEqual([
-      { name: "Weighted Pull-ups", sets: 4, repMin: 6, repMax: 10, alternate: "Lat Pulldown" },
-      { name: "Chest-Supported Row", sets: 3, repMin: 8, repMax: 10, alternate: undefined },
-      { name: "Seated Cable Row", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
-      { name: "Face Pulls", sets: 3, repMin: 12, repMax: 15, alternate: undefined },
-      { name: "Incline Dumbbell Curls", sets: 3, repMin: 8, repMax: 12, alternate: undefined },
-      { name: "Hammer Curls", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
+      { name: "Lat Pulldown", sets: 3, repMin: 8, repMax: 10 },
+      { name: "Barbell Row", sets: 3, repMin: 8, repMax: 10 },
+      { name: "Seated Cable Row", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Face Pulls", sets: 3, repMin: 12, repMax: 15 },
+      { name: "Incline Dumbbell Curls", sets: 3, repMin: 8, repMax: 12 },
+      { name: "Hammer Curls", sets: 3, repMin: 10, repMax: 12 },
     ]);
     expect(plan("legs-a")).toEqual([
-      { name: "Back Squat", sets: 4, repMin: 5, repMax: 8, alternate: undefined },
-      { name: "Leg Press", sets: 3, repMin: 8, repMax: 12, alternate: undefined },
-      { name: "Leg Curl", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
-      { name: "Leg Extension", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
-      { name: "Standing Calf Raise", sets: 4, repMin: 10, repMax: 15, alternate: undefined },
+      { name: "Back Squat", sets: 3, repMin: 5, repMax: 8 },
+      { name: "Bulgarian Split Squats", sets: 3, repMin: 8, repMax: 10 },
+      { name: "Seated Leg Curl", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Leg Extension", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Standing Calf Raise", sets: 3, repMin: 10, repMax: 15 },
     ]);
     expect(plan("push-b")).toEqual([
-      { name: "Overhead Press", sets: 4, repMin: 6, repMax: 8, alternate: undefined },
-      { name: "Incline Dumbbell Press", sets: 3, repMin: 8, repMax: 12, alternate: undefined },
-      { name: "Pec Deck", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
-      { name: "Cable Lateral Raises", sets: 4, repMin: 12, repMax: 15, alternate: undefined },
-      { name: "Skull Crushers", sets: 3, repMin: 8, repMax: 12, alternate: "EZ-Bar Overhead Extension" },
-      { name: "Straight-Bar Triceps Pushdown", sets: 3, repMin: 10, repMax: 12, alternate: "V-Bar Triceps Pushdown" },
+      { name: "Barbell Bench Press", sets: 3, repMin: 6, repMax: 8 },
+      { name: "Incline Dumbbell Press", sets: 3, repMin: 8, repMax: 10 },
+      { name: "Machine Chest Fly", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Dumbbell Lateral Raises", sets: 3, repMin: 12, repMax: 15 },
+      { name: "Overhead Cable Triceps Extension", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Rope Triceps Pushdown", sets: 3, repMin: 10, repMax: 12 },
     ]);
-    expect(plan("push-b").map((slot) => slot.name).join(" ").toLowerCase()).not.toContain("bench");
+    expect(plan("push-b")[0]?.name).toBe("Barbell Bench Press");
     expect(plan("pull-b")).toEqual([
-      { name: "Lat Pulldown", sets: 4, repMin: 8, repMax: 10, alternate: undefined },
-      { name: "Chest-Supported Row", sets: 3, repMin: 8, repMax: 12, alternate: undefined },
-      { name: "Seated Cable Row", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
-      { name: "Face Pulls", sets: 3, repMin: 12, repMax: 15, alternate: undefined },
-      { name: "EZ-Bar Curls", sets: 3, repMin: 8, repMax: 12, alternate: "Cable Curls" },
-      { name: "Preacher Curls", sets: 3, repMin: 10, repMax: 12, alternate: "Hammer Curls" },
+      { name: "Lat Pulldown", sets: 3, repMin: 8, repMax: 10 },
+      { name: "Barbell Row", sets: 3, repMin: 8, repMax: 12 },
+      { name: "Seated Cable Row", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Face Pulls", sets: 3, repMin: 12, repMax: 15 },
+      { name: "EZ-Bar Curls", sets: 3, repMin: 8, repMax: 12 },
+      { name: "Preacher Curls", sets: 3, repMin: 10, repMax: 12 },
     ]);
     expect(plan("legs-b")).toEqual([
-      { name: "Romanian Deadlift", sets: 4, repMin: 6, repMax: 8, alternate: undefined },
-      { name: "Hip Thrust", sets: 3, repMin: 8, repMax: 10, alternate: undefined },
-      { name: "Leg Curl", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
-      { name: "Leg Extension", sets: 3, repMin: 10, repMax: 12, alternate: undefined },
-      { name: "Seated Calf Raise", sets: 4, repMin: 12, repMax: 15, alternate: undefined },
+      { name: "Leg Press", sets: 3, repMin: 8, repMax: 12 },
+      { name: "45° Back Extension", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Lying Leg Curl", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Leg Extension", sets: 3, repMin: 10, repMax: 12 },
+      { name: "Seated Calf Raise", sets: 3, repMin: 12, repMax: 15 },
     ]);
     expect(plan("legs-b").map((slot) => slot.name).join(" ").toLowerCase()).not.toContain("squat");
     expect(WORKOUT_TEMPLATES).toHaveLength(6);
     expect(templateByKey("push-a")?.exercises).toHaveLength(6);
     expect(templateByKey("pull-a")?.exercises).toHaveLength(6);
+    expect(templateByKey("legs-a")?.exercises).toHaveLength(5);
     expect(templateByKey("push-b")?.exercises).toHaveLength(6);
     expect(templateByKey("pull-b")?.exercises).toHaveLength(6);
+    expect(templateByKey("legs-b")?.exercises).toHaveLength(5);
+    for (const template of WORKOUT_TEMPLATES) {
+      for (const slot of template.exercises) {
+        expect(slot.sets).toBe(3);
+        expect(slot).not.toHaveProperty("alternate");
+      }
+    }
   });
 
   it("suggests the split from the weekday and rests on Sunday", () => {
@@ -76,7 +84,7 @@ describe("6-day templates", () => {
     expect(templateForWeekday("Sunday")).toBeNull();
   });
 
-  it("starts Pull A on lat pulldown when that is the lift with history", () => {
+  it("opens each lift on three sets and carries last time's weight forward", () => {
     const history: ExerciseStats[] = [
       {
         key: "lat pulldown",
@@ -103,21 +111,24 @@ describe("6-day templates", () => {
     expect(session.title).toBe("Pull A");
     expect(session.exercises[0]).toMatchObject({
       name: "Lat Pulldown",
-      targetSets: 4,
-      repMin: 6,
+      targetSets: 3,
+      repMin: 8,
       repMax: 10,
     });
     expect(session.exercises[0]?.sets).toEqual([
       { weight: 120, reps: 0 },
       { weight: 120, reps: 0 },
       { weight: 100, reps: 0 },
-      { weight: 100, reps: 0 },
     ]);
+    expect(session.exercises[1]?.name).toBe("Barbell Row");
     expect(session.exercises).toHaveLength(6);
+    expect(session.exercises.every((exercise) => exercise.targetSets === 3)).toBe(true);
 
     const pullB = templateByKey("pull-b");
     if (!pullB) throw new Error("missing pull-b");
     const friday = buildTemplateSession(pullB, "2026-12-18", history);
-    expect(friday.exercises[0]).toMatchObject({ name: "Lat Pulldown", targetSets: 4, repMin: 8, repMax: 10 });
+    expect(friday.exercises[0]).toMatchObject({ name: "Lat Pulldown", targetSets: 3, repMin: 8, repMax: 10 });
+    expect(friday.exercises[1]?.name).toBe("Barbell Row");
+    expect(friday.exercises[4]?.name).toBe("EZ-Bar Curls");
   });
 });
